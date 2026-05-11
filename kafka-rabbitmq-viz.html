@@ -1,0 +1,1577 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Kafka vs RabbitMQ — System Architecture Visualizer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #070b14;
+    --surface: #0d1424;
+    --surface2: #111827;
+    --border: rgba(255,255,255,0.06);
+    --kafka-primary: #00d4ff;
+    --kafka-secondary: #0066ff;
+    --kafka-glow: rgba(0,212,255,0.25);
+    --rabbit-primary: #ff6b35;
+    --rabbit-secondary: #ff2d6b;
+    --rabbit-glow: rgba(255,107,53,0.25);
+    --text: #e2e8f0;
+    --text-muted: #64748b;
+    --text-dim: #334155;
+    --font-display: 'Syne', sans-serif;
+    --font-mono: 'Space Mono', monospace;
+  }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-mono);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* ── BACKGROUND ── */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background:
+      radial-gradient(ellipse 80% 60% at 20% 10%, rgba(0,102,255,0.07) 0%, transparent 60%),
+      radial-gradient(ellipse 60% 50% at 80% 80%, rgba(255,107,53,0.05) 0%, transparent 60%);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .grid-bg {
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(255,255,255,0.018) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,255,255,0.018) 1px, transparent 1px);
+    background-size: 48px 48px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  /* ── HEADER ── */
+  header {
+    position: relative;
+    z-index: 10;
+    text-align: center;
+    padding: 64px 24px 48px;
+  }
+
+  .header-label {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: 0.25em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    margin-bottom: 16px;
+  }
+
+  header h1 {
+    font-family: var(--font-display);
+    font-size: clamp(32px, 5vw, 64px);
+    font-weight: 800;
+    line-height: 1.05;
+    letter-spacing: -0.02em;
+  }
+
+  .title-kafka { color: var(--kafka-primary); }
+  .title-vs {
+    color: var(--text-dim);
+    font-size: 0.55em;
+    padding: 0 0.3em;
+  }
+  .title-rabbit { color: var(--rabbit-primary); }
+
+  header p {
+    margin-top: 16px;
+    color: var(--text-muted);
+    font-size: 13px;
+    letter-spacing: 0.05em;
+  }
+
+  /* ── NAV TABS ── */
+  .tabs {
+    display: flex;
+    justify-content: center;
+    gap: 0;
+    margin: 0 auto 48px;
+    max-width: 480px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    overflow: hidden;
+    position: relative;
+    z-index: 10;
+  }
+
+  .tab-btn {
+    flex: 1;
+    padding: 14px 24px;
+    background: transparent;
+    border: none;
+    cursor: pointer;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    transition: all 0.3s ease;
+    position: relative;
+  }
+
+  .tab-btn.active-kafka {
+    background: rgba(0,212,255,0.08);
+    color: var(--kafka-primary);
+    box-shadow: inset 0 -2px 0 var(--kafka-primary);
+  }
+
+  .tab-btn.active-rabbit {
+    background: rgba(255,107,53,0.08);
+    color: var(--rabbit-primary);
+    box-shadow: inset 0 -2px 0 var(--rabbit-primary);
+  }
+
+  /* ── SECTIONS ── */
+  .section {
+    display: none;
+    position: relative;
+    z-index: 5;
+    padding: 0 24px 80px;
+    max-width: 1200px;
+    margin: 0 auto;
+  }
+  .section.visible { display: block; }
+
+  .section-header {
+    text-align: center;
+    margin-bottom: 40px;
+  }
+
+  .section-tag {
+    display: inline-block;
+    font-size: 10px;
+    letter-spacing: 0.3em;
+    text-transform: uppercase;
+    padding: 5px 14px;
+    border-radius: 999px;
+    margin-bottom: 14px;
+    font-family: var(--font-mono);
+  }
+
+  .tag-kafka {
+    background: rgba(0,212,255,0.1);
+    color: var(--kafka-primary);
+    border: 1px solid rgba(0,212,255,0.2);
+  }
+
+  .tag-rabbit {
+    background: rgba(255,107,53,0.1);
+    color: var(--rabbit-primary);
+    border: 1px solid rgba(255,107,53,0.2);
+  }
+
+  .section-title {
+    font-family: var(--font-display);
+    font-size: clamp(22px, 3vw, 36px);
+    font-weight: 800;
+    letter-spacing: -0.02em;
+  }
+
+  .section-desc {
+    margin-top: 10px;
+    color: var(--text-muted);
+    font-size: 12px;
+    letter-spacing: 0.04em;
+  }
+
+  /* ── DIAGRAM CANVAS ── */
+  .diagram-wrap {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 40px 32px;
+    position: relative;
+    overflow: hidden;
+    min-height: 520px;
+  }
+
+  .diagram-wrap::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(ellipse 70% 50% at 50% 50%, rgba(255,255,255,0.012), transparent);
+    pointer-events: none;
+  }
+
+  /* ── KAFKA DIAGRAM ── */
+  .kafka-diagram {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    position: relative;
+    min-height: 400px;
+  }
+
+  .k-col {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    position: relative;
+  }
+
+  .k-col-label {
+    font-size: 9px;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+    margin-bottom: 4px;
+  }
+
+  /* Producer */
+  .k-producer {
+    width: 110px;
+    padding: 18px 12px;
+    background: linear-gradient(135deg, rgba(0,102,255,0.15), rgba(0,102,255,0.05));
+    border: 1px solid rgba(0,102,255,0.35);
+    border-radius: 12px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+
+  .k-producer:hover { border-color: var(--kafka-primary); transform: translateY(-2px); }
+
+  .k-producer .icon { font-size: 28px; margin-bottom: 8px; }
+  .k-producer .name {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--kafka-primary);
+    font-family: var(--font-mono);
+    letter-spacing: 0.08em;
+  }
+  .k-producer .sub {
+    font-size: 9px;
+    color: var(--text-muted);
+    margin-top: 4px;
+    letter-spacing: 0.05em;
+  }
+
+  /* Topic */
+  .k-topic-wrap {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .k-topic-box {
+    width: 100%;
+    background: linear-gradient(135deg, rgba(0,212,255,0.08), rgba(0,102,255,0.05));
+    border: 1.5px solid rgba(0,212,255,0.25);
+    border-radius: 14px;
+    padding: 16px 20px;
+    position: relative;
+  }
+
+  .k-topic-title {
+    font-size: 10px;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--kafka-primary);
+    margin-bottom: 14px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .k-topic-title::before {
+    content: '';
+    display: inline-block;
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: var(--kafka-primary);
+    box-shadow: 0 0 8px var(--kafka-primary);
+    animation: pulse-kafka 2s infinite;
+  }
+
+  @keyframes pulse-kafka {
+    0%,100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.4; transform: scale(0.7); }
+  }
+
+  .k-partitions {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .k-partition {
+    height: 44px;
+    background: rgba(0,0,0,0.3);
+    border: 1px solid rgba(0,212,255,0.15);
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    padding: 0 12px;
+    gap: 8px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .k-partition-label {
+    font-size: 9px;
+    color: var(--text-dim);
+    letter-spacing: 0.12em;
+    white-space: nowrap;
+    min-width: 56px;
+  }
+
+  .k-partition-track {
+    flex: 1;
+    height: 100%;
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    overflow: hidden;
+  }
+
+  /* Message segments sitting in partition */
+  .k-seg {
+    width: 28px; height: 20px;
+    border-radius: 4px;
+    font-size: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+    font-family: var(--font-mono);
+    flex-shrink: 0;
+  }
+
+  .k-seg-0 { background: rgba(0,212,255,0.2); color: var(--kafka-primary); border: 1px solid rgba(0,212,255,0.3); }
+  .k-seg-1 { background: rgba(0,102,255,0.2); color: #6699ff; border: 1px solid rgba(0,102,255,0.3); }
+  .k-seg-2 { background: rgba(0,212,255,0.12); color: rgba(0,212,255,0.6); border: 1px solid rgba(0,212,255,0.15); }
+  .k-seg-3 { background: rgba(0,102,255,0.12); color: rgba(0,102,255,0.6); border: 1px solid rgba(0,102,255,0.15); }
+
+  /* Consumers */
+  .k-consumer-group {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    align-items: center;
+  }
+
+  .k-consumer {
+    width: 110px;
+    padding: 14px 10px;
+    background: linear-gradient(135deg, rgba(0,212,255,0.1), rgba(0,212,255,0.03));
+    border: 1px solid rgba(0,212,255,0.2);
+    border-radius: 12px;
+    text-align: center;
+    position: relative;
+    transition: all 0.3s;
+  }
+
+  .k-consumer .icon { font-size: 20px; margin-bottom: 6px; }
+  .k-consumer .name {
+    font-size: 10px;
+    font-weight: 700;
+    color: var(--kafka-primary);
+    font-family: var(--font-mono);
+  }
+  .k-consumer .sub { font-size: 9px; color: var(--text-muted); margin-top: 3px; }
+
+  .k-consumer.reading {
+    border-color: var(--kafka-primary);
+    background: rgba(0,212,255,0.15);
+    box-shadow: 0 0 16px rgba(0,212,255,0.2);
+  }
+
+  /* ── FLYING MESSAGE ── */
+  .flying-msg {
+    position: absolute;
+    width: 34px; height: 22px;
+    border-radius: 5px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 9px;
+    font-weight: 700;
+    font-family: var(--font-mono);
+    pointer-events: none;
+    z-index: 20;
+    opacity: 0;
+    transition: none;
+  }
+
+  .flying-msg.kafka-msg {
+    background: rgba(0,212,255,0.9);
+    color: #000;
+    box-shadow: 0 0 12px rgba(0,212,255,0.7), 0 0 24px rgba(0,212,255,0.3);
+  }
+
+  /* ── RABBIT DIAGRAM ── */
+  .rabbit-diagram {
+    display: flex;
+    flex-direction: column;
+    gap: 32px;
+    position: relative;
+  }
+
+  .r-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0;
+    position: relative;
+  }
+
+  /* Producer */
+  .r-producer {
+    width: 120px;
+    padding: 18px 12px;
+    background: linear-gradient(135deg, rgba(255,107,53,0.15), rgba(255,107,53,0.05));
+    border: 1px solid rgba(255,107,53,0.35);
+    border-radius: 12px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.2s;
+    flex-shrink: 0;
+  }
+
+  .r-producer:hover { border-color: var(--rabbit-primary); transform: translateY(-2px); }
+  .r-producer .icon { font-size: 28px; margin-bottom: 8px; }
+  .r-producer .name {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--rabbit-primary);
+    font-family: var(--font-mono);
+    letter-spacing: 0.06em;
+  }
+  .r-producer .sub { font-size: 9px; color: var(--text-muted); margin-top: 4px; }
+
+  /* Exchange */
+  .r-exchange {
+    width: 130px;
+    padding: 16px 10px;
+    background: linear-gradient(135deg, rgba(255,45,107,0.15), rgba(255,107,53,0.08));
+    border: 1.5px solid rgba(255,45,107,0.35);
+    border-radius: 12px;
+    text-align: center;
+    flex-shrink: 0;
+    position: relative;
+  }
+
+  .r-exchange .badge {
+    position: absolute;
+    top: -9px; left: 50%;
+    transform: translateX(-50%);
+    background: var(--rabbit-secondary);
+    color: #fff;
+    font-size: 8px;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 999px;
+    letter-spacing: 0.1em;
+    white-space: nowrap;
+  }
+
+  .r-exchange .icon { font-size: 24px; margin-bottom: 6px; }
+  .r-exchange .name {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--rabbit-secondary);
+    font-family: var(--font-mono);
+  }
+  .r-exchange .sub { font-size: 9px; color: var(--text-muted); margin-top: 3px; }
+
+  /* Routing keys */
+  .r-routing-keys {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    align-items: center;
+    padding: 0 8px;
+  }
+
+  .r-rkey {
+    font-size: 8px;
+    letter-spacing: 0.1em;
+    padding: 3px 8px;
+    border-radius: 4px;
+    font-family: var(--font-mono);
+    white-space: nowrap;
+    transition: all 0.3s;
+  }
+
+  .r-rkey-a { background: rgba(255,107,53,0.12); color: var(--rabbit-primary); border: 1px solid rgba(255,107,53,0.25); }
+  .r-rkey-b { background: rgba(255,45,107,0.1); color: var(--rabbit-secondary); border: 1px solid rgba(255,45,107,0.2); }
+  .r-rkey-c { background: rgba(255,150,50,0.1); color: #ffaa44; border: 1px solid rgba(255,150,50,0.2); }
+
+  .r-rkey.active { box-shadow: 0 0 10px currentColor; transform: scaleX(1.05); }
+
+  /* Queues */
+  .r-queues {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .r-queue {
+    width: 180px;
+    height: 52px;
+    background: rgba(0,0,0,0.3);
+    border: 1px solid rgba(255,107,53,0.2);
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    padding: 0 12px;
+    gap: 10px;
+    position: relative;
+    overflow: hidden;
+    transition: border-color 0.3s;
+  }
+
+  .r-queue.active { border-color: var(--rabbit-primary); }
+  .r-queue.active::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: rgba(255,107,53,0.05);
+  }
+
+  .r-queue-label {
+    font-size: 9px;
+    color: var(--text-muted);
+    letter-spacing: 0.1em;
+    white-space: nowrap;
+    min-width: 52px;
+  }
+
+  .r-queue-msgs {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    overflow: hidden;
+  }
+
+  .r-qmsg {
+    width: 24px; height: 16px;
+    border-radius: 3px;
+    font-size: 7px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+    flex-shrink: 0;
+    opacity: 0;
+    transform: scale(0.5);
+    transition: all 0.3s;
+  }
+
+  .r-qmsg.visible { opacity: 1; transform: scale(1); }
+
+  .r-qmsg-0 { background: rgba(255,107,53,0.25); color: var(--rabbit-primary); border: 1px solid rgba(255,107,53,0.4); }
+  .r-qmsg-1 { background: rgba(255,45,107,0.2); color: var(--rabbit-secondary); border: 1px solid rgba(255,45,107,0.3); }
+  .r-qmsg-2 { background: rgba(255,150,50,0.2); color: #ffaa44; border: 1px solid rgba(255,150,50,0.3); }
+
+  /* Consumers */
+  .r-consumers {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .r-consumer {
+    width: 110px;
+    padding: 12px 10px;
+    background: linear-gradient(135deg, rgba(255,107,53,0.1), rgba(255,107,53,0.03));
+    border: 1px solid rgba(255,107,53,0.18);
+    border-radius: 10px;
+    text-align: center;
+    transition: all 0.3s;
+  }
+
+  .r-consumer .icon { font-size: 18px; margin-bottom: 4px; }
+  .r-consumer .name {
+    font-size: 9px;
+    font-weight: 700;
+    color: var(--rabbit-primary);
+    font-family: var(--font-mono);
+  }
+
+  .r-consumer.reading {
+    border-color: var(--rabbit-primary);
+    background: rgba(255,107,53,0.15);
+    box-shadow: 0 0 14px rgba(255,107,53,0.2);
+  }
+
+  /* Arrows / connectors */
+  .connector {
+    height: 2px;
+    background: linear-gradient(90deg, transparent, currentColor 30%, currentColor 70%, transparent);
+    flex: 1;
+    min-width: 24px;
+    max-width: 60px;
+    opacity: 0.3;
+    position: relative;
+  }
+
+  .connector::after {
+    content: '▶';
+    position: absolute;
+    right: -5px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 10px;
+    line-height: 1;
+  }
+
+  .connector-kafka { color: var(--kafka-primary); }
+  .connector-rabbit { color: var(--rabbit-primary); }
+
+  /* ── FLYING RABBIT MSG ── */
+  .flying-rmsg {
+    position: absolute;
+    width: 28px; height: 18px;
+    border-radius: 4px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 8px;
+    font-weight: 700;
+    font-family: var(--font-mono);
+    pointer-events: none;
+    z-index: 20;
+    opacity: 0;
+  }
+
+  .flying-rmsg.rabbit-msg {
+    background: rgba(255,107,53,0.9);
+    color: #fff;
+    box-shadow: 0 0 10px rgba(255,107,53,0.7), 0 0 20px rgba(255,107,53,0.3);
+  }
+
+  /* ── CONTROLS ── */
+  .controls {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    margin-top: 28px;
+    flex-wrap: wrap;
+  }
+
+  .btn {
+    padding: 10px 22px;
+    border-radius: 8px;
+    border: none;
+    cursor: pointer;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    font-weight: 700;
+    transition: all 0.2s;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .btn::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: rgba(255,255,255,0);
+    transition: background 0.2s;
+  }
+
+  .btn:hover::before { background: rgba(255,255,255,0.08); }
+  .btn:active { transform: scale(0.97); }
+
+  .btn-kafka {
+    background: linear-gradient(135deg, rgba(0,102,255,0.3), rgba(0,212,255,0.2));
+    color: var(--kafka-primary);
+    border: 1px solid rgba(0,212,255,0.3);
+  }
+
+  .btn-kafka:hover { box-shadow: 0 0 20px rgba(0,212,255,0.25); }
+
+  .btn-rabbit {
+    background: linear-gradient(135deg, rgba(255,45,107,0.2), rgba(255,107,53,0.2));
+    color: var(--rabbit-primary);
+    border: 1px solid rgba(255,107,53,0.3);
+  }
+
+  .btn-rabbit:hover { box-shadow: 0 0 20px rgba(255,107,53,0.25); }
+
+  .btn-ghost {
+    background: transparent;
+    color: var(--text-muted);
+    border: 1px solid var(--border);
+  }
+
+  /* ── STATUS BAR ── */
+  .status-bar {
+    margin-top: 16px;
+    padding: 10px 16px;
+    background: rgba(0,0,0,0.3);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font-size: 11px;
+    color: var(--text-muted);
+    letter-spacing: 0.05em;
+    min-height: 38px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .status-dot {
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  .dot-kafka { background: var(--kafka-primary); box-shadow: 0 0 6px var(--kafka-primary); }
+  .dot-rabbit { background: var(--rabbit-primary); box-shadow: 0 0 6px var(--rabbit-primary); }
+  .dot-idle { background: var(--text-dim); }
+
+  /* ── METRICS ── */
+  .metrics {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+    margin-top: 28px;
+  }
+
+  .metric-card {
+    padding: 16px;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    text-align: center;
+  }
+
+  .metric-val {
+    font-family: var(--font-display);
+    font-size: 26px;
+    font-weight: 800;
+    line-height: 1;
+    margin-bottom: 6px;
+  }
+
+  .metric-label {
+    font-size: 9px;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+  }
+
+  .val-kafka { color: var(--kafka-primary); }
+  .val-rabbit { color: var(--rabbit-primary); }
+
+  /* ── COMPARE SECTION ── */
+  .compare-section {
+    display: none;
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 0 24px 80px;
+    position: relative;
+    z-index: 5;
+  }
+
+  .compare-section.visible { display: block; }
+
+  .compare-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    margin-top: 32px;
+  }
+
+  .compare-card {
+    padding: 24px;
+    border-radius: 14px;
+    border: 1px solid var(--border);
+  }
+
+  .compare-card.kafka-card {
+    background: linear-gradient(135deg, rgba(0,102,255,0.07), rgba(0,212,255,0.04));
+    border-color: rgba(0,212,255,0.15);
+  }
+
+  .compare-card.rabbit-card {
+    background: linear-gradient(135deg, rgba(255,45,107,0.07), rgba(255,107,53,0.04));
+    border-color: rgba(255,107,53,0.15);
+  }
+
+  .compare-card h3 {
+    font-family: var(--font-display);
+    font-size: 20px;
+    font-weight: 800;
+    margin-bottom: 16px;
+  }
+
+  .compare-card h3.kafka-title { color: var(--kafka-primary); }
+  .compare-card h3.rabbit-title { color: var(--rabbit-primary); }
+
+  .compare-list {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .compare-list li {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    font-size: 11px;
+    color: var(--text);
+    line-height: 1.5;
+  }
+
+  .compare-list li::before {
+    content: '→';
+    flex-shrink: 0;
+    font-size: 11px;
+    margin-top: 1px;
+  }
+
+  .compare-list.kafka-list li::before { color: var(--kafka-primary); }
+  .compare-list.rabbit-list li::before { color: var(--rabbit-primary); }
+
+  /* ── SCROLL HINT ── */
+  .scroll-hint {
+    text-align: center;
+    padding: 24px;
+    color: var(--text-dim);
+    font-size: 10px;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    position: relative;
+    z-index: 5;
+  }
+
+  /* ── ANIMATIONS ── */
+  @keyframes slideInRight {
+    from { opacity: 0; transform: translateX(-30px); }
+    to { opacity: 1; transform: translateX(0); }
+  }
+
+  @keyframes fadeIn {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .section.visible { animation: fadeIn 0.4s ease forwards; }
+
+  /* Offset connector lines using SVG overlaid */
+  .diagram-svg-overlay {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 15;
+    overflow: visible;
+  }
+
+  /* Topic partition glow on active */
+  .k-partition.active {
+    border-color: rgba(0,212,255,0.5);
+    background: rgba(0,212,255,0.07);
+  }
+
+  /* Throughput counter */
+  .throughput {
+    position: absolute;
+    top: 12px;
+    right: 16px;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--text-dim);
+    letter-spacing: 0.08em;
+  }
+
+  .throughput span { color: var(--kafka-primary); }
+
+  /* Speed control */
+  .speed-wrap {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 10px;
+    color: var(--text-muted);
+  }
+
+  .speed-wrap input[type=range] {
+    -webkit-appearance: none;
+    width: 80px;
+    height: 3px;
+    background: var(--border);
+    border-radius: 2px;
+    outline: none;
+  }
+
+  .speed-wrap input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 12px; height: 12px;
+    border-radius: 50%;
+    background: var(--kafka-primary);
+    cursor: pointer;
+  }
+
+  /* Responsive */
+  @media (max-width: 768px) {
+    .kafka-diagram { flex-direction: column; align-items: center; }
+    .compare-grid { grid-template-columns: 1fr; }
+    .metrics { grid-template-columns: repeat(3,1fr); }
+  }
+</style>
+</head>
+<body>
+<div class="grid-bg"></div>
+
+<header>
+  <div class="header-label">// System Architecture Visualizer</div>
+  <h1>
+    <span class="title-kafka">Apache Kafka</span>
+    <span class="title-vs">vs</span>
+    <span class="title-rabbit">RabbitMQ</span>
+  </h1>
+  <p>Interactive flow animation — message processing architecture explained</p>
+</header>
+
+<div class="tabs" id="mainTabs">
+  <button class="tab-btn active-kafka" id="tab-kafka" onclick="switchTab('kafka')">⚡ Kafka</button>
+  <button class="tab-btn" id="tab-rabbit" onclick="switchTab('rabbit')">🐇 RabbitMQ</button>
+  <button class="tab-btn" id="tab-compare" onclick="switchTab('compare')">⚖ Compare</button>
+</div>
+
+<!-- ══════════════ KAFKA SECTION ══════════════ -->
+<section class="section visible" id="sec-kafka">
+  <div class="section-header">
+    <div class="section-tag tag-kafka">Stream Processing Platform</div>
+    <h2 class="section-title" style="color: var(--kafka-primary)">Apache Kafka</h2>
+    <p class="section-desc">Distributed, partitioned, replicated commit log service — high-throughput event streaming</p>
+  </div>
+
+  <div class="diagram-wrap" id="kafkaDiagram">
+    <div class="throughput">msgs/sec: <span id="kafkaThroughput">0</span></div>
+
+    <div class="kafka-diagram" id="kafkaLayout">
+      <!-- Producers -->
+      <div class="k-col" id="kProducersCol">
+        <div class="k-col-label">Producers</div>
+        <div class="k-producer" id="kProd0" onclick="kafkaSendManual(0)">
+          <div class="icon">📡</div>
+          <div class="name">Producer 1</div>
+          <div class="sub">App Service</div>
+        </div>
+        <div class="k-producer" id="kProd1" onclick="kafkaSendManual(1)">
+          <div class="icon">📡</div>
+          <div class="name">Producer 2</div>
+          <div class="sub">IoT Device</div>
+        </div>
+        <div class="k-producer" id="kProd2" onclick="kafkaSendManual(2)">
+          <div class="icon">📡</div>
+          <div class="name">Producer 3</div>
+          <div class="sub">Log Stream</div>
+        </div>
+      </div>
+
+      <!-- Topic -->
+      <div class="k-topic-wrap" id="kTopicCol">
+        <div class="k-col-label">Topic — events.stream</div>
+        <div class="k-topic-box">
+          <div class="k-topic-title">TOPIC: orders-stream</div>
+          <div class="k-partitions">
+            <div class="k-partition" id="kPart0">
+              <span class="k-partition-label">PARTITION 0</span>
+              <div class="k-partition-track" id="kTrack0">
+                <div class="k-seg k-seg-2">m1</div>
+                <div class="k-seg k-seg-3">m2</div>
+              </div>
+            </div>
+            <div class="k-partition" id="kPart1">
+              <span class="k-partition-label">PARTITION 1</span>
+              <div class="k-partition-track" id="kTrack1">
+                <div class="k-seg k-seg-3">m1</div>
+              </div>
+            </div>
+            <div class="k-partition" id="kPart2">
+              <span class="k-partition-label">PARTITION 2</span>
+              <div class="k-partition-track" id="kTrack2"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Consumers -->
+      <div class="k-col" id="kConsumersCol">
+        <div class="k-col-label">Consumer Group</div>
+        <div class="k-consumer-group">
+          <div class="k-consumer" id="kCons0">
+            <div class="icon">⚙️</div>
+            <div class="name">Consumer 1</div>
+            <div class="sub">Part 0</div>
+          </div>
+          <div class="k-consumer" id="kCons1">
+            <div class="icon">⚙️</div>
+            <div class="name">Consumer 2</div>
+            <div class="sub">Part 1</div>
+          </div>
+          <div class="k-consumer" id="kCons2">
+            <div class="icon">⚙️</div>
+            <div class="name">Consumer 3</div>
+            <div class="sub">Part 2</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <button class="btn btn-kafka" onclick="kafkaStartAuto()">▶ Auto Stream</button>
+    <button class="btn btn-ghost" onclick="kafkaStop()">■ Stop</button>
+    <div class="speed-wrap">
+      <span>Speed</span>
+      <input type="range" min="1" max="5" value="3" id="kafkaSpeed" oninput="setKafkaSpeed(this.value)">
+      <span id="kafkaSpeedVal">3x</span>
+    </div>
+  </div>
+
+  <div class="status-bar" id="kafkaStatus">
+    <div class="status-dot dot-idle" id="kafkaStatusDot"></div>
+    <span id="kafkaStatusText">Click "Auto Stream" to start, or click any Producer to send manually</span>
+  </div>
+
+  <div class="metrics">
+    <div class="metric-card">
+      <div class="metric-val val-kafka" id="mTotalMsgs">0</div>
+      <div class="metric-label">Messages Sent</div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-val val-kafka" id="mPartLoad">—</div>
+      <div class="metric-label">Active Partition</div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-val val-kafka" id="mConsActive">0</div>
+      <div class="metric-label">Active Consumers</div>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════ RABBITMQ SECTION ══════════════ -->
+<section class="section" id="sec-rabbit">
+  <div class="section-header">
+    <div class="section-tag tag-rabbit">Message Broker</div>
+    <h2 class="section-title" style="color: var(--rabbit-primary)">RabbitMQ</h2>
+    <p class="section-desc">AMQP-based message broker — routing, queuing, reliable delivery with acknowledgements</p>
+  </div>
+
+  <div class="diagram-wrap" id="rabbitDiagram">
+
+    <!-- ROW 1: Producer → Exchange -->
+    <div style="display:flex; align-items:center; justify-content:center; gap:0; margin-bottom:24px; position:relative;">
+      <div class="r-producer" id="rProd" onclick="rabbitSendManual()">
+        <div class="icon">📨</div>
+        <div class="name">Producer</div>
+        <div class="sub">App Publisher</div>
+      </div>
+      <div style="height:2px; width:60px; background:linear-gradient(90deg,rgba(255,107,53,0.4),rgba(255,107,53,0.6)); position:relative; flex-shrink:0;">
+        <span style="position:absolute;right:-6px;top:50%;transform:translateY(-50%);font-size:10px;color:var(--rabbit-primary)">▶</span>
+        <span id="rConnLabel" style="position:absolute;bottom:6px;left:50%;transform:translateX(-50%);font-size:8px;color:var(--text-muted);white-space:nowrap;letter-spacing:0.08em">routing key</span>
+      </div>
+      <div class="r-exchange" id="rExchange">
+        <div class="badge">DIRECT EXCHANGE</div>
+        <div class="icon">🔀</div>
+        <div class="name">Exchange</div>
+        <div class="sub">orders.exchange</div>
+      </div>
+    </div>
+
+    <!-- ROW 2: Routing keys + Queues + Consumers -->
+    <div style="display:flex; align-items:center; justify-content:center; gap:8px; flex-wrap:wrap;">
+
+      <!-- Routing keys -->
+      <div class="r-routing-keys">
+        <div class="r-rkey r-rkey-a" id="rkey0">orders.new</div>
+        <div class="r-rkey r-rkey-b" id="rkey1">orders.paid</div>
+        <div class="r-rkey r-rkey-c" id="rkey2">orders.ship</div>
+      </div>
+
+      <!-- Queues -->
+      <div class="r-queues" id="rQueues">
+        <div class="r-queue" id="rQ0">
+          <span class="r-queue-label">queue.new</span>
+          <div class="r-queue-msgs" id="rQMsgs0">
+            <div class="r-qmsg r-qmsg-0" id="rqm00"></div>
+            <div class="r-qmsg r-qmsg-0" id="rqm01"></div>
+            <div class="r-qmsg r-qmsg-0" id="rqm02"></div>
+          </div>
+        </div>
+        <div class="r-queue" id="rQ1">
+          <span class="r-queue-label">queue.paid</span>
+          <div class="r-queue-msgs" id="rQMsgs1">
+            <div class="r-qmsg r-qmsg-1" id="rqm10"></div>
+            <div class="r-qmsg r-qmsg-1" id="rqm11"></div>
+            <div class="r-qmsg r-qmsg-1" id="rqm12"></div>
+          </div>
+        </div>
+        <div class="r-queue" id="rQ2">
+          <span class="r-queue-label">queue.ship</span>
+          <div class="r-queue-msgs" id="rQMsgs2">
+            <div class="r-qmsg r-qmsg-2" id="rqm20"></div>
+            <div class="r-qmsg r-qmsg-2" id="rqm21"></div>
+            <div class="r-qmsg r-qmsg-2" id="rqm22"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Consumers -->
+      <div class="r-consumers" id="rConsumers">
+        <div class="r-consumer" id="rCons0">
+          <div class="icon">🛒</div>
+          <div class="name">Order Svc</div>
+        </div>
+        <div class="r-consumer" id="rCons1">
+          <div class="icon">💳</div>
+          <div class="name">Pay Svc</div>
+        </div>
+        <div class="r-consumer" id="rCons2">
+          <div class="icon">🚚</div>
+          <div class="name">Ship Svc</div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <div class="controls">
+    <button class="btn btn-rabbit" onclick="rabbitStartAuto()">▶ Auto Publish</button>
+    <button class="btn btn-ghost" onclick="rabbitStop()">■ Stop</button>
+    <div class="speed-wrap" style="--kafka-primary: var(--rabbit-primary)">
+      <span>Speed</span>
+      <input type="range" min="1" max="5" value="3" id="rabbitSpeed" style="accent-color:var(--rabbit-primary)" oninput="setRabbitSpeed(this.value)">
+      <span id="rabbitSpeedVal">3x</span>
+    </div>
+  </div>
+
+  <div class="status-bar" id="rabbitStatus">
+    <div class="status-dot dot-idle" id="rabbitStatusDot"></div>
+    <span id="rabbitStatusText">Click "Auto Publish" to start, or click Producer to send manually</span>
+  </div>
+
+  <div class="metrics">
+    <div class="metric-card">
+      <div class="metric-val val-rabbit" id="rTotalMsgs">0</div>
+      <div class="metric-label">Messages Published</div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-val val-rabbit" id="rQueueLoad">—</div>
+      <div class="metric-label">Active Queue</div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-val val-rabbit" id="rAcked">0</div>
+      <div class="metric-label">ACK'd</div>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════ COMPARE SECTION ══════════════ -->
+<div class="compare-section" id="sec-compare">
+  <div class="section-header" style="text-align:center;margin-bottom:0">
+    <h2 class="section-title" style="color:var(--text)">Architecture Comparison</h2>
+    <p class="section-desc">When to use each system</p>
+  </div>
+  <div class="compare-grid">
+    <div class="compare-card kafka-card">
+      <h3 class="kafka-title">⚡ Apache Kafka</h3>
+      <ul class="compare-list kafka-list">
+        <li>Event streaming platform — messages persist on disk (log retention)</li>
+        <li>Consumer groups read independently at their own offset</li>
+        <li>Partitions enable horizontal scaling and parallel processing</li>
+        <li>Millions of messages/sec throughput with low latency</li>
+        <li>Replay past events — consumers can rewind the log</li>
+        <li>Best for: event sourcing, real-time analytics, microservice decoupling, data pipelines</li>
+        <li>Message ordering guaranteed within a partition</li>
+        <li>Distributed brokers — Zookeeper / KRaft for coordination</li>
+      </ul>
+    </div>
+    <div class="compare-card rabbit-card">
+      <h3 class="rabbit-title">🐇 RabbitMQ</h3>
+      <ul class="compare-list rabbit-list">
+        <li>Traditional message broker — push model with routing</li>
+        <li>Messages are consumed once and acknowledged (ACK)</li>
+        <li>Flexible routing via exchanges: direct, fanout, topic, headers</li>
+        <li>Priority queues, dead-letter queues, TTL support</li>
+        <li>Messages are deleted after ACK — not a persistent log</li>
+        <li>Best for: task queues, RPC patterns, background jobs, notifications</li>
+        <li>Per-message routing logic with binding keys</li>
+        <li>Lighter ops overhead; simpler for classical queue workloads</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<div class="scroll-hint">// scroll down for details</div>
+
+<script>
+/* ══════════════════════════════════════════
+   TAB SWITCHING
+══════════════════════════════════════════ */
+function switchTab(tab) {
+  ['kafka','rabbit','compare'].forEach(t => {
+    const sec = t === 'compare' ? document.getElementById('sec-compare') : document.getElementById('sec-' + t);
+    sec.classList.remove('visible');
+    const btn = document.getElementById('tab-' + t);
+    if (btn) btn.className = 'tab-btn';
+  });
+
+  if (tab === 'compare') {
+    document.getElementById('sec-compare').classList.add('visible');
+  } else {
+    document.getElementById('sec-' + tab).classList.add('visible');
+  }
+  const btn = document.getElementById('tab-' + tab);
+  if (btn) btn.className = 'tab-btn active-' + (tab === 'compare' ? 'kafka' : tab);
+}
+
+/* ══════════════════════════════════════════
+   KAFKA ENGINE
+══════════════════════════════════════════ */
+let kafkaAutoTimer = null;
+let kafkaSpeedMs = 1200;
+let kafkaMsgCount = 0;
+let kafkaActiveConsumers = 0;
+let kafkaThroughputCount = 0;
+let kafkaThroughputTimer = null;
+
+const kPartColors = [
+  { seg: 'k-seg-0', label: 'P0' },
+  { seg: 'k-seg-1', label: 'P1' },
+  { seg: 'k-seg-0', label: 'P2' },
+];
+
+const kQueueSizes = [2, 1, 0];
+
+function setKafkaSpeed(v) {
+  document.getElementById('kafkaSpeedVal').textContent = v + 'x';
+  kafkaSpeedMs = Math.round(2400 / v);
+}
+
+function kafkaSetStatus(text, active) {
+  document.getElementById('kafkaStatusText').textContent = text;
+  const dot = document.getElementById('kafkaStatusDot');
+  dot.className = 'status-dot ' + (active ? 'dot-kafka' : 'dot-idle');
+}
+
+function kafkaStartAuto() {
+  kafkaStop();
+  kafkaSetStatus('⚡ Streaming — parallel message flow active...', true);
+  if (!kafkaThroughputTimer) {
+    kafkaThroughputTimer = setInterval(() => {
+      const v = kafkaThroughputCount;
+      kafkaThroughputCount = 0;
+      document.getElementById('kafkaThroughput').textContent = v;
+    }, 1000);
+  }
+  kafkaSendCycle();
+}
+
+let kafkaCycleIdx = 0;
+function kafkaSendCycle() {
+  if (!kafkaAutoTimer) {
+    // just guard reentrancy
+  }
+  const prodIdx = kafkaCycleIdx % 3;
+  kafkaCycleIdx++;
+  kafkaSendMessage(prodIdx, () => {
+    kafkaAutoTimer = setTimeout(kafkaSendCycle, kafkaSpeedMs);
+  });
+}
+
+function kafkaSendManual(prodIdx) {
+  kafkaSendMessage(prodIdx, null);
+  kafkaSetStatus(`📡 Producer ${prodIdx + 1} manually triggered — message dispatched`, true);
+}
+
+function kafkaSendMessage(prodIdx, cb) {
+  kafkaMsgCount++;
+  kafkaThroughputCount++;
+  document.getElementById('mTotalMsgs').textContent = kafkaMsgCount;
+
+  const partIdx = (prodIdx + Math.floor(Math.random() * 2)) % 3;
+  document.getElementById('mPartLoad').textContent = 'P' + partIdx;
+
+  // Flash producer
+  const prod = document.getElementById('kProd' + prodIdx);
+  prod.style.borderColor = 'var(--kafka-primary)';
+  prod.style.boxShadow = '0 0 18px rgba(0,212,255,0.4)';
+  setTimeout(() => {
+    prod.style.borderColor = '';
+    prod.style.boxShadow = '';
+  }, 500);
+
+  // Animate message flying from producer to partition
+  animateKafkaMsg(prodIdx, partIdx, () => {
+    // Add segment to partition track
+    addSegToPartition(partIdx);
+    // Highlight partition
+    const part = document.getElementById('kPart' + partIdx);
+    part.classList.add('active');
+    setTimeout(() => part.classList.remove('active'), 600);
+
+    // After short delay, consumer reads
+    setTimeout(() => {
+      animateConsumerRead(partIdx, cb);
+    }, 300);
+  });
+}
+
+function animateKafkaMsg(prodIdx, partIdx, onArrival) {
+  const diagram = document.getElementById('kafkaDiagram');
+  const dRect = diagram.getBoundingClientRect();
+
+  const prodEl = document.getElementById('kProd' + prodIdx);
+  const partEl = document.getElementById('kPart' + partIdx);
+
+  const pRect = prodEl.getBoundingClientRect();
+  const tRect = partEl.getBoundingClientRect();
+
+  const msg = document.createElement('div');
+  msg.className = 'flying-msg kafka-msg';
+  msg.textContent = 'm' + kafkaMsgCount;
+  msg.style.left = (pRect.right - dRect.left) + 'px';
+  msg.style.top = (pRect.top + pRect.height/2 - dRect.top - 11) + 'px';
+  diagram.style.position = 'relative';
+  diagram.appendChild(msg);
+
+  const destX = tRect.left - dRect.left + 60;
+  const destY = tRect.top + tRect.height/2 - dRect.top - 11;
+
+  // Animate
+  msg.style.transition = 'none';
+  msg.style.opacity = '0';
+
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      msg.style.opacity = '1';
+      msg.style.transition = `left 0.45s cubic-bezier(0.25,0,0.1,1), top 0.45s cubic-bezier(0.25,0,0.1,1)`;
+      msg.style.left = destX + 'px';
+      msg.style.top = destY + 'px';
+      setTimeout(() => {
+        msg.style.opacity = '0';
+        msg.style.transition += ', opacity 0.15s';
+        setTimeout(() => {
+          msg.remove();
+          if (onArrival) onArrival();
+        }, 150);
+      }, 420);
+    });
+  });
+}
+
+function addSegToPartition(partIdx) {
+  const track = document.getElementById('kTrack' + partIdx);
+  if (track.children.length >= 6) {
+    track.removeChild(track.firstChild);
+  }
+  const seg = document.createElement('div');
+  const colors = ['k-seg-0', 'k-seg-1'];
+  seg.className = 'k-seg ' + colors[kafkaMsgCount % 2];
+  seg.textContent = 'm' + kafkaMsgCount;
+  seg.style.opacity = '0';
+  seg.style.transform = 'scale(0.5)';
+  track.appendChild(seg);
+  requestAnimationFrame(() => {
+    seg.style.transition = 'all 0.25s ease';
+    seg.style.opacity = '1';
+    seg.style.transform = 'scale(1)';
+  });
+}
+
+function animateConsumerRead(partIdx, cb) {
+  const consumer = document.getElementById('kCons' + partIdx);
+  consumer.classList.add('reading');
+  kafkaActiveConsumers = Math.min(3, kafkaActiveConsumers + 1);
+  document.getElementById('mConsActive').textContent = kafkaActiveConsumers;
+
+  const diagram = document.getElementById('kafkaDiagram');
+  const dRect = diagram.getBoundingClientRect();
+  const partEl = document.getElementById('kPart' + partIdx);
+  const consEl = consumer;
+  const pRect = partEl.getBoundingClientRect();
+  const cRect = consEl.getBoundingClientRect();
+
+  const msg2 = document.createElement('div');
+  msg2.className = 'flying-msg kafka-msg';
+  msg2.textContent = '✓';
+  msg2.style.left = (pRect.right - dRect.left + 8) + 'px';
+  msg2.style.top = (pRect.top + pRect.height/2 - dRect.top - 11) + 'px';
+  diagram.appendChild(msg2);
+
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      msg2.style.opacity = '1';
+      msg2.style.transition = `left 0.4s cubic-bezier(0.25,0,0.1,1), top 0.4s cubic-bezier(0.25,0,0.1,1)`;
+      msg2.style.left = (cRect.left - dRect.left) + 'px';
+      msg2.style.top = (cRect.top + cRect.height/2 - dRect.top - 11) + 'px';
+      setTimeout(() => {
+        msg2.style.opacity = '0';
+        setTimeout(() => {
+          msg2.remove();
+          consumer.classList.remove('reading');
+          kafkaActiveConsumers = Math.max(0, kafkaActiveConsumers - 1);
+          document.getElementById('mConsActive').textContent = kafkaActiveConsumers;
+          if (cb) cb();
+        }, 150);
+      }, 380);
+    });
+  });
+}
+
+function kafkaStop() {
+  if (kafkaAutoTimer) { clearTimeout(kafkaAutoTimer); kafkaAutoTimer = null; }
+  kafkaSetStatus('■ Stream stopped', false);
+}
+
+/* ══════════════════════════════════════════
+   RABBITMQ ENGINE
+══════════════════════════════════════════ */
+let rabbitAutoTimer = null;
+let rabbitSpeedMs = 1500;
+let rabbitMsgCount = 0;
+let rabbitAcked = 0;
+let rabbitQueueCounts = [0, 0, 0];
+const routingNames = ['orders.new', 'orders.paid', 'orders.ship'];
+const queueLabels = ['queue.new', 'queue.paid', 'queue.ship'];
+
+function setRabbitSpeed(v) {
+  document.getElementById('rabbitSpeedVal').textContent = v + 'x';
+  rabbitSpeedMs = Math.round(2800 / v);
+}
+
+function rabbitSetStatus(text, active) {
+  document.getElementById('rabbitStatusText').textContent = text;
+  const dot = document.getElementById('rabbitStatusDot');
+  dot.className = 'status-dot ' + (active ? 'dot-rabbit' : 'dot-idle');
+}
+
+function rabbitStartAuto() {
+  rabbitStop();
+  rabbitSetStatus('🐇 Publishing — messages routing through exchange...', true);
+  rabbitSendCycle();
+}
+
+let rabbitCycleIdx = 0;
+function rabbitSendCycle() {
+  const qIdx = rabbitCycleIdx % 3;
+  rabbitCycleIdx++;
+  rabbitSendMessage(qIdx, () => {
+    rabbitAutoTimer = setTimeout(rabbitSendCycle, rabbitSpeedMs);
+  });
+}
+
+function rabbitSendManual() {
+  const qIdx = Math.floor(Math.random() * 3);
+  rabbitSendMessage(qIdx, null);
+  rabbitSetStatus(`📨 Manual publish — routing via ${routingNames[qIdx]}`, true);
+}
+
+function rabbitSendMessage(qIdx, cb) {
+  rabbitMsgCount++;
+  document.getElementById('rTotalMsgs').textContent = rabbitMsgCount;
+  document.getElementById('rQueueLoad').textContent = queueLabels[qIdx].replace('queue.', 'Q.');
+
+  // Flash producer
+  const prod = document.getElementById('rProd');
+  prod.style.borderColor = 'var(--rabbit-primary)';
+  prod.style.boxShadow = '0 0 16px rgba(255,107,53,0.4)';
+  setTimeout(() => { prod.style.borderColor = ''; prod.style.boxShadow = ''; }, 500);
+
+  // Flash routing key
+  const rkey = document.getElementById('rkey' + qIdx);
+  rkey.classList.add('active');
+  setTimeout(() => rkey.classList.remove('active'), 700);
+
+  // Flash exchange
+  const exc = document.getElementById('rExchange');
+  exc.style.borderColor = 'var(--rabbit-secondary)';
+  exc.style.boxShadow = '0 0 16px rgba(255,45,107,0.3)';
+  setTimeout(() => { exc.style.borderColor = ''; exc.style.boxShadow = ''; }, 600);
+
+  // After short delay, animate to queue
+  setTimeout(() => {
+    addMsgToQueue(qIdx);
+    document.getElementById('rQ' + qIdx).classList.add('active');
+
+    // Consumer reads after delay
+    setTimeout(() => {
+      document.getElementById('rQ' + qIdx).classList.remove('active');
+      consumeFromQueue(qIdx, cb);
+    }, rabbitSpeedMs * 0.5);
+  }, 400);
+}
+
+function addMsgToQueue(qIdx) {
+  const count = rabbitQueueCounts[qIdx];
+  const slot = count % 3;
+  const msgEl = document.getElementById('rqm' + qIdx + slot);
+  if (msgEl) {
+    msgEl.textContent = 'm' + rabbitMsgCount;
+    msgEl.classList.add('visible');
+    rabbitQueueCounts[qIdx]++;
+  }
+}
+
+function consumeFromQueue(qIdx, cb) {
+  const consumer = document.getElementById('rCons' + qIdx);
+  consumer.classList.add('reading');
+
+  // Remove oldest message from queue
+  const qMsgs = document.querySelectorAll('#rQMsgs' + qIdx + ' .r-qmsg.visible');
+  if (qMsgs.length > 0) {
+    const oldest = qMsgs[0];
+    oldest.style.transition = 'all 0.3s ease';
+    oldest.style.opacity = '0';
+    oldest.style.transform = 'scale(0.5)';
+    setTimeout(() => {
+      oldest.classList.remove('visible');
+      oldest.textContent = '';
+      oldest.style.opacity = '';
+      oldest.style.transform = '';
+    }, 300);
+  }
+
+  rabbitAcked++;
+  document.getElementById('rAcked').textContent = rabbitAcked;
+
+  setTimeout(() => {
+    consumer.classList.remove('reading');
+    if (cb) cb();
+  }, 500);
+}
+
+function rabbitStop() {
+  if (rabbitAutoTimer) { clearTimeout(rabbitAutoTimer); rabbitAutoTimer = null; }
+  rabbitSetStatus('■ Broker stopped', false);
+}
+</script>
+</body>
+</html>
